@@ -32,7 +32,7 @@ export SRC=$HOME/GitHubs/atavide_lite/pawsey_minion
 find fastq -maxdepth 1 -type f -name '*.fastq.gz' -printf '%f\n' | sort > reads.txt
 export NUM_READS=$(wc -l < reads.txt)
 
-mkdir -p slurm_output/{host_slurm,megahit_slurm,mmseqs_slurm,vamb_slurm,fastplong_slurm}
+mkdir -p slurm_output/{host_slurm,megahit_slurm,mmseqs_slurm,vamb_slurm,fastp_slurm,sixteen_s}
 
 pushd "$HOME/GitHubs/atavide_lite/bin" && make all && popd   # builds fastq2fasta, fastg2gfa, fasta_split
 ```
@@ -80,24 +80,26 @@ given rather than what you asked for:
 scontrol show job <jobid> | grep -E 'NumCPUs|ReqTRES'
 ```
 
-**Check before you trust it.** Conversion of the existing scripts is not complete — at the time
-of writing the `mmseqs_chunk_merge/` scripts comply, while most other `pawsey_minion/*.slurm`
-scripts are converted on a separate in-flight branch, and `pawsey_shortread/` is largely
-unconverted. Verify the script you are about to submit:
+Every `pawsey_minion/*.slurm` script, including `mmseqs_chunk_merge/`, now uses
+`--cpus-per-task` with `--mem-per-cpu`. `pawsey_shortread/` is largely unconverted (see
+`pawsey_shortread/AGENTS.md`). Keep it that way when you edit or add a script, and check:
 
 ```bash
 # run from anywhere - the runbook assumes you are in an analysis directory, not the checkout
-grep -rn '^#SBATCH --mem=' "$HOME/GitHubs/atavide_lite/pawsey_minion/" \
-                           "$HOME/GitHubs/atavide_lite/pawsey_shortread/"
-# anything listed is still at risk of CPU inflation
+grep -rn '^#SBATCH --mem=' "$HOME/GitHubs/atavide_lite/pawsey_minion/"
+# should print nothing; anything listed is at risk of CPU inflation
 ```
 
-If a script you need is still on a bare `--mem`, either fix it or override at submission time
-with `sbatch --cpus-per-task=N --mem-per-cpu=1800M ...`, which takes precedence over the
-script's own directives.
+To give a job more resources, override at submission time with
+`sbatch --cpus-per-task=N --mem-per-cpu=1800M ...`, which takes precedence over the script's
+own directives.
 
-`mmseqs_easy_taxonomy.slurm` and `download_uniref100.slurm` need more memory per core than
-`work` provides, so they set `--partition=highmem` explicitly.
+`download_uniref100.slurm` needs more memory per core than `work` provides, so it sets
+`--partition=highmem`. `mmseqs_easy_taxonomy.slurm` runs on `work` with 32 CPUs × 1800M
+(57.6 GB) and caps mmseqs' `--split-memory-limit` at 80% of that, so mmseqs searches UniRef100
+in chunks rather than loading it whole. In a November 2026 test on two ONT barcodes it took
+3.0–3.6 h per sample with MaxRSS 45–56 GB, right at the allocation. If a large sample is
+OOM-killed, resubmit it with more CPUs (memory scales with them) rather than a bare `--mem`.
 
 Derive tool thread counts from the allocation, never hardcode them:
 
@@ -189,11 +191,12 @@ HOSTJOB=$(sbatch --parsable --array=1-$NUM_READS --dependency=afterok:$JOB \
 
 FAJOB=$(sbatch --parsable --dependency=afterok:$HOSTJOB "$SRC/fastq2fasta.slurm")
 
+# UniRef100 by default; add --export=ALL,MMSEQS_DB=UniRef50 to both for a faster first pass
 MMSEQSJOB=$(sbatch --parsable --array=1-$NUM_READS --dependency=afterok:$FAJOB \
-    --export=ALL,MMSEQS_DB=UniRef50 "$SRC/mmseqs_easy_taxonomy.slurm")
+    "$SRC/mmseqs_easy_taxonomy.slurm")
 
 MMTAXJOB=$(sbatch --parsable --dependency=afterok:$MMSEQSJOB \
-    --export=ALL,MMSEQS_DB=UniRef50 "$SRC/mmseqs_summarise_taxonomy.slurm")
+    "$SRC/mmseqs_summarise_taxonomy.slurm")
 FATEJOB=$(sbatch --parsable --dependency=afterok:$MMSEQSJOB \
     --export=ALL,QC_DIR=fastq_fastplong,QC_LABEL=fastplong "$SRC/read_fate.slurm")
 SSJOB=$(sbatch --parsable --array=1-$NUM_READS --dependency=afterok:$MMSEQSJOB \
@@ -242,8 +245,11 @@ Chain deterministic stages with dependencies rather than polling. Record job IDs
 - **Incomplete trailing FASTQ records** (a truncated final record) break record counting.
   `sankey_plot.py` logs and skips incomplete trailing records but still errors on malformed
   complete ones. Investigate rather than assuming truncation is benign.
-- **`vamb.slurm` requests a GPU** and hardcodes a `-gpu` account. Don't add an account override
-  unless cluster policy requires it. GPU jobs need the `${PAWSEY_PROJECT}-gpu` account.
+- **`vamb.slurm` requests one GPU** (`--gres=gpu:1 --ntasks=1`) and hardcodes the
+  `pawsey1018-gpu` account; on another project, override it with
+  `--account=${PAWSEY_PROJECT}-gpu`. GPU jobs need the `-gpu` account. Don't add
+  `--cpus-per-task`: Setonix's submission filter rejects it on GPU jobs, because each GPU comes
+  with its own 8-core chiplet.
 - **Never run compute on a login node.** Databases here are tens to hundreds of GB; loading one
   on a shared login node degrades it for every other user and will likely be OOM-killed anyway.
 - **Don't re-run into populated output directories.** Use a fresh analysis directory (or a new
@@ -268,6 +274,23 @@ Chain deterministic stages with dependencies rather than polling. Record job IDs
 
   More generally on this pipeline: **exit code 0 is not proof a stage did the work.** Always
   confirm the expected outputs exist and are non-empty.
+
+## 8. Validation before submitting
+
+```bash
+bash -n <script>.slurm                 # syntax
+python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" <script>.py
+git diff --check                       # whitespace, if you edited the repo
+```
+
+Then confirm the allocation matches intent with `scontrol show job <jobid>`.
+
+## 9. Reporting
+
+Report materially: job IDs and arrays submitted, whether they completed, meaningful failures and
+what was changed in response, resource observations, and output locations. Distinguish a
+verified success from an assumed one — never report a stage as complete without checking exit
+codes *and* that the expected outputs exist.
 
 ## 10. MANDATORY: notifiable-disease organism screen before any clinical report
 
@@ -344,21 +367,3 @@ negative control is a contamination flag.
 >
 > Re-derive the thresholds against a labelled set before relying on the tiers quantitatively,
 > and revisit them the first time a genuine notifiable organism is confirmed in a real sample.
-
-
-## 8. Validation before submitting
-
-```bash
-bash -n <script>.slurm                 # syntax
-python3 -c "import ast,sys; ast.parse(open(sys.argv[1]).read())" <script>.py
-git diff --check                       # whitespace, if you edited the repo
-```
-
-Then confirm the allocation matches intent with `scontrol show job <jobid>`.
-
-## 9. Reporting
-
-Report materially: job IDs and arrays submitted, whether they completed, meaningful failures and
-what was changed in response, resource observations, and output locations. Distinguish a
-verified success from an assumed one — never report a stage as complete without checking exit
-codes *and* that the expected outputs exist.

@@ -6,7 +6,7 @@
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=16
-#SBATCH --mem=128GB
+#SBATCH --mem-per-cpu=7900M
 #SBATCH --output=slurm_output/checkm-batch-%A_%a.out
 #SBATCH --error=slurm_output/checkm-batch-%A_%a.err
 set -euo pipefail

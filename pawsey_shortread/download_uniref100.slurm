@@ -2,8 +2,9 @@
 #SBATCH --job-name=MMSeqsDld100
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=128G
+#SBATCH --cpus-per-task=24
+#SBATCH --mem-per-cpu=7000M
+#SBATCH --partition=highmem
 #SBATCH -o %x-%j.out
 #SBATCH -e %x-%j.err
 
@@ -12,6 +13,9 @@
 
 
 set -euo pipefail
+
+# derive thread counts from the allocation, never hardcode them
+THREADS=${SLURM_CPUS_PER_TASK:-24}
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
 
 # test we have atavide_lite conda installed, and then activate it
@@ -60,7 +64,7 @@ cd $CWD
 rm -rf $DESTINATION && mkdir -p $DESTINATION
 TPD=$(mktemp -d -p $TMP)
 echo -e "Downloading to $DESTINATION/$DB and using temp location $TPD.\nNote we download the tarball and then uncompress, so there is usually nothing in the output for a while!" >&2
-mmseqs databases --threads 8 $DB $DESTINATION/$DB $TPD
+mmseqs databases --threads "$THREADS" $DB $DESTINATION/$DB $TPD
 
 
 

@@ -2,13 +2,16 @@
 #SBATCH --job-name=16S
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=128G
+#SBATCH --cpus-per-task=16
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/sixteen_s/16S-%A_%a.out
 #SBATCH -e slurm_output/sixteen_s/16S-%A_%a.err
 
 
 set -euo pipefail
+
+# derive thread counts from the allocation, never hardcode them
+THREADS=${SLURM_CPUS_PER_TASK:-16}
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
 
 # test we have atavide_lite conda installed, and then activate it
@@ -68,8 +71,8 @@ if [[ ! -e $SIXS ]]; then
 	exit 2
 fi
 
-echo -e "minimap2 -t 16 --split-prefix=tmp$$ -a -xsr $SIXS $FQ/$R1 $FQ/$R2 | samtools view -bh | samtools sort -o 16S/bam/$O -" >&2;
-minimap2 -t 16 --split-prefix=tmp$$ -a -xsr $SIXS $FQ/$R1 $FQ/$R2 | samtools view -bh | samtools sort -o 16S/bam/$O -
+echo -e "minimap2 -t $THREADS --split-prefix=tmp$$ -a -xsr $SIXS $FQ/$R1 $FQ/$R2 | samtools view -bh | samtools sort -o 16S/bam/$O -" >&2;
+minimap2 -t $THREADS --split-prefix=tmp$$ -a -xsr $SIXS $FQ/$R1 $FQ/$R2 | samtools view -bh | samtools sort -o 16S/bam/$O -
 samtools index 16S/bam/$O
 
 

@@ -2,8 +2,8 @@
 #SBATCH --job-name=VambConcat
 #SBATCH --time=0-1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=32G
+#SBATCH --cpus-per-task=18
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/vamb_slurm/vamb_concat-%j.out
 #SBATCH -e slurm_output/vamb_slurm/vamb_concat-%j.err
 

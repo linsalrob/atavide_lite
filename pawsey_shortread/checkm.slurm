@@ -2,9 +2,8 @@
 #SBATCH --job-name=checkm
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=128GB
-#SBATCH --partition=highmem
+#SBATCH --cpus-per-task=72
+#SBATCH --mem-per-cpu=1800M
 
 
 

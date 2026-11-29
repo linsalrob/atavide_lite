@@ -2,8 +2,8 @@
 #SBATCH --job-name=MegaHitMap
 #SBATCH --time=0-8
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=32G
+#SBATCH --cpus-per-task=18
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/megahit_slurm/megahit-map-%A_%a.out
 #SBATCH -e slurm_output/megahit_slurm/megahit-map-%A_%a.err
 

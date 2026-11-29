@@ -5,8 +5,11 @@
 #SBATCH --ntasks=1
 #SBATCH -o slurm_output/vamb_slurm/%x-%A_%a.out
 #SBATCH -e slurm_output/vamb_slurm/%x-%A_%a.err
-#SBATCH --gres=gpu:8
+#SBATCH --gres=gpu:1
 #SBATCH --partition=gpu
+
+# one GPU comes with its 8-core chiplet; VAMB trains on a single GPU
+THREADS=${SLURM_CPUS_PER_TASK:-${SLURM_CPUS_ON_NODE:-8}}
 
 set -uo pipefail
 
@@ -69,7 +72,7 @@ for BAM in $(find --bamdir $SAMPLE/mapped_reads/ -name \*bam); do
 done
 
 
-vamb bin default -o C -p 16 --cuda --outdir $SAMPLE/vamb --fasta $VAMBDIR/contigs.fna.gz --bamdir $SAMPLE/mapped_reads/ -m 250
+vamb bin default -o C -p "$THREADS" --cuda --outdir $SAMPLE/vamb --fasta $VAMBDIR/contigs.fna.gz --bamdir $SAMPLE/mapped_reads/ -m 250
 if [[ $? != 0 ]]; then 
 	echo "Running VAMB on $SAMPLE failed." >&2;
 else

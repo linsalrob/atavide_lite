@@ -2,8 +2,8 @@
 #SBATCH --job-name=mmseqs_ss
 #SBATCH --time=0-10
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=2
-#SBATCH --mem=64G
+#SBATCH --cpus-per-task=36
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/mmseqs_slurm/mmseqs_ss-%A_%a.out
 #SBATCH -e slurm_output/mmseqs_slurm/mmseqs_ss-%A_%a.err
 

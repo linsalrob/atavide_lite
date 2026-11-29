@@ -3,10 +3,20 @@
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
-#SBATCH --mem=230G
+#SBATCH --mem-per-cpu=7200M
+#SBATCH --partition=highmem
 
 
 set -euo pipefail
+
+# MEGAHIT's default (-m 0.9) is a fraction of the whole node's memory, not of this job's
+# allocation, so on a large node it can grow past the allocation and be OOM-killed. Give it
+# 90% of the allocation, in bytes.
+if [[ -n "${SLURM_MEM_PER_CPU:-}" && -n "${SLURM_CPUS_PER_TASK:-}" ]]; then
+	MEGAHIT_MEM=$(( SLURM_MEM_PER_CPU * SLURM_CPUS_PER_TASK * 1024 * 1024 * 9 / 10 ))
+else
+	MEGAHIT_MEM=0.9
+fi
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
 
 # test we have atavide_lite conda installed, and then activate it
@@ -72,7 +82,8 @@ else
         -1 "$HOSTREMOVED/$R1" \
         -2 "$HOSTREMOVED/$R2" \
         -o "megahit/$O" \
-        -t "$SLURM_CPUS_PER_TASK"
+        -t "$SLURM_CPUS_PER_TASK" \
+        -m "$MEGAHIT_MEM"
 fi
 
 if [[ ! -s "megahit/$O/final.contigs.fa" ]]; then

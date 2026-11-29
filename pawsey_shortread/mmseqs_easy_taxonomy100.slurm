@@ -15,8 +15,8 @@
 #SBATCH --job-name=mmseqsET100
 #SBATCH --time=06:00:00
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=480G
+#SBATCH --cpus-per-task=64
+#SBATCH --mem-per-cpu=7500M
 #SBATCH --partition=highmem
 #SBATCH -o slurm_output/mmseqs_slurm/%x-%A_%a.out
 #SBATCH -e slurm_output/mmseqs_slurm/%x-%A_%a.err

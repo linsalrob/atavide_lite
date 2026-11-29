@@ -2,8 +2,8 @@
 #SBATCH --job-name=mmTax
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=12G
+#SBATCH --cpus-per-task=8
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/mmtax-%j.out
 #SBATCH -e slurm_output/mmtax-%j.err
 

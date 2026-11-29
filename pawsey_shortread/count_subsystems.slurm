@@ -2,8 +2,8 @@
 #SBATCH --job-name=CountSS
 #SBATCH --time=0-1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=64G
+#SBATCH --cpus-per-task=36
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/count_ss-%j.out
 #SBATCH -e slurm_output/count_ss-%j.err
 

@@ -2,13 +2,16 @@
 #SBATCH --job-name=fastq2fasta
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=64G
+#SBATCH --cpus-per-task=16
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/faing-%j.out
 #SBATCH -e slurm_output/faing-%j.err
 
 
 set -euo pipefail
+
+# derive thread counts from the allocation, never hardcode them
+THREADS=${SLURM_CPUS_PER_TASK:-16}
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
 
 # test we have atavide_lite conda installed, and then activate it
@@ -45,6 +48,6 @@ export -f extract_R1
 export -f extract_R2
 mkdir -p fasta
 
-find -L $HOSTREMOVED -type f -name \*_R1\*fastq.gz | parallel -j 16 extract_R1
-find -L $HOSTREMOVED -type f -name \*_R2\*fastq.gz | parallel -j 16 extract_R2
+find -L $HOSTREMOVED -type f -name \*_R1\*fastq.gz | parallel -j "$THREADS" extract_R1
+find -L $HOSTREMOVED -type f -name \*_R2\*fastq.gz | parallel -j "$THREADS" extract_R2
 

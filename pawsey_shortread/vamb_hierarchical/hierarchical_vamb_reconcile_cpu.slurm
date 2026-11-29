@@ -7,8 +7,8 @@
 #SBATCH --time=04:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=64G
+#SBATCH --cpus-per-task=36
+#SBATCH --mem-per-cpu=1800M
 #SBATCH --output=slurm_output/vamb_slurm/%x-%j.out
 #SBATCH --error=slurm_output/vamb_slurm/%x-%j.err
 set -euo pipefail

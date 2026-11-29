@@ -2,8 +2,8 @@
 #SBATCH --job-name=CountPHROG
 #SBATCH --time=0-1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=16G
+#SBATCH --cpus-per-task=9
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/count_phrog-%j.out
 #SBATCH -e slurm_output/count_phrog-%j.err
 

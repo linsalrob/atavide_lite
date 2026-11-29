@@ -2,8 +2,8 @@
 #SBATCH --job-name=vamb_mags
 #SBATCH --time=0-1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=2G
+#SBATCH --cpus-per-task=2
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/vamb_slurm/%x-%j.out
 #SBATCH -e slurm_output/vamb_slurm/%x-%j.err
 

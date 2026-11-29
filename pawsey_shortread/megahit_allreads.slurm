@@ -3,14 +3,26 @@
 #SBATCH --partition=highmem
 #SBATCH --time=4-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=960G
+#SBATCH --cpus-per-task=128
+#SBATCH --mem-per-cpu=7500M
 #SBATCH -o slurm_output/%x-%j.out
 #SBATCH -e slurm_output/%x-%j.err
 
 
 
 set -euo pipefail
+
+# derive thread counts from the allocation, never hardcode them
+THREADS=${SLURM_CPUS_PER_TASK:-128}
+
+# MEGAHIT's default (-m 0.9) is a fraction of the whole node's memory, not of this job's
+# allocation, so on a large node it can grow past the allocation and be OOM-killed. Give it
+# 90% of the allocation, in bytes.
+if [[ -n "${SLURM_MEM_PER_CPU:-}" && -n "${SLURM_CPUS_PER_TASK:-}" ]]; then
+	MEGAHIT_MEM=$(( SLURM_MEM_PER_CPU * SLURM_CPUS_PER_TASK * 1024 * 1024 * 9 / 10 ))
+else
+	MEGAHIT_MEM=0.9
+fi
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
 
 # test we have atavide_lite conda installed, and then activate it
@@ -60,7 +72,7 @@ fi
 
 echo "Running megahit with the following parameters: megahit $FINAL_STRING -o megahit_output" >&2
 
-megahit $FINAL_STRING --continue -o megahit_all_reads
+megahit $FINAL_STRING -t "$THREADS" -m "$MEGAHIT_MEM" --continue -o megahit_all_reads
 
 
 

@@ -1,10 +1,9 @@
 #!/bin/bash
-#SBATCH --account=pawsey1018
 #SBATCH --job-name=sample_summary
 #SBATCH --time=0-1
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=32
-#SBATCH --mem=32GB
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/sample_summary-%j.out
 #SBATCH -e slurm_output/sample_summary-%j.err
 

@@ -8,8 +8,8 @@
 #SBATCH --time=01:00:00
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
-#SBATCH --mem=32G
+#SBATCH --cpus-per-task=18
+#SBATCH --mem-per-cpu=1800M
 #SBATCH --output=slurm_output/vamb_slurm/%x-%j.out
 #SBATCH --error=slurm_output/vamb_slurm/%x-%j.err
 

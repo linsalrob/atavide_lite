@@ -115,37 +115,48 @@ given rather than what you asked for:
 scontrol show job <jobid> | grep -E 'NumCPUs|ReqTRES'
 ```
 
-**This directory is largely unconverted.** At the time of writing `pawsey_minion/` has been
-converted, but nearly every `pawsey_shortread/*.slurm` script still uses a bare `--mem`, most of
-them with `--cpus-per-task=1`. Several then hardcode their own thread count and silently rely
-on the inflation to supply the cores:
+Every `pawsey_shortread/*.slurm` script, including `vamb_hierarchical/`, now uses
+`--cpus-per-task` with `--mem-per-cpu`. Before that, most asked for one CPU and a large bare
+`--mem`, and several hardcoded their own thread count and relied on the inflation to supply the
+cores: in a November 2026 test, host removal was allocated 72 cores for `minimap2 -t 16`, mmseqs
+123 cores for `--threads 64`, and `vamb_concat.slurm` a whole node that queued for 2.5 hours.
+(`sacct`'s `AllocCPUS` shows twice the core count, because it counts hardware threads.) Worse,
+`mmseqs_easy_taxonomy100.slurm` passed `--threads $SLURM_CPUS_PER_TASK`, which was 1.
 
-| script | directives | threads actually used |
-|---|---|---|
-| `host_removal.slurm` | 1 CPU, `--mem=128G` (→ ~72 CPUs) | `minimap2 -t 16` |
-| `fastq2fasta.slurm` | 1 CPU, `--mem=64G` | `parallel -j 16` |
-| `mmseqs_easy_taxonomy.slurm` | 1 CPU, `--mem=220G` (→ ~123 CPUs, nearly a whole node) | `--threads 64` |
-| `vamb_concat.slurm` | 16 CPUs, `--mem=230G` (→ ~125 CPUs) | Python and `minimap2 -d`, a few threads |
-| `megahit_allreads.slurm` | 1 CPU, `--mem=960G` on `highmem` (→ a whole node) | MEGAHIT auto-detects |
-
-In a November 2026 test run, host removal was allocated 72 cores and mmseqs 123 (`sacct`'s
-`AllocCPUS` shows twice that, because it counts hardware threads), and `vamb_concat.slurm`
-asked for a whole node and queued for about 2.5 hours. So when
-converting one of these, set `--cpus-per-task` to the threads it really uses *and* replace the
-hardcoded count with the allocation. Check the script you are about to submit:
+Keep it that way when you edit or add a script, and check:
 
 ```bash
-grep -n '^#SBATCH --mem=' "$HOME/GitHubs/atavide_lite/pawsey_shortread/"*.slurm
-# anything listed is still at risk of CPU inflation
+grep -rn '^#SBATCH --mem=' "$HOME/GitHubs/atavide_lite/pawsey_shortread/"
+# should print nothing; anything listed is at risk of CPU inflation
 ```
 
-If a script you need is still on a bare `--mem`, either fix it or override at submission time
-with `sbatch --cpus-per-task=N --mem-per-cpu=1800M ...`, which takes precedence over the
-script's own directives. Make `N` at least the script's hardcoded thread count.
+To give a job more resources, override at submission time with
+`sbatch --cpus-per-task=N --mem-per-cpu=1800M ...`, which takes precedence over the script's
+own directives. Tool thread counts follow `$SLURM_CPUS_PER_TASK`, so they scale with it.
 
-`checkm.slurm`, `megahit_allreads.slurm` and `mmseqs_easy_taxonomy100.slurm` set
-`--partition=highmem` explicitly. `mmseqs_easy_taxonomy.slurm` runs on `work` with 220 GB,
-which fits under a standard node's memory.
+Where the scripts sit now:
+
+- **Right-sized from measurements:** `fastp`, `fastq2fasta`, `host_removal` and `16S_detection*`
+  run on 16 CPUs × 1800M (host removal peaked at 13–14 GB against GRCh38 + hs38d1).
+  `vamb_concat` and `vamb_minimap` have 32 × 1800M (57.6 GB), leaving room for the minimap2
+  index of a large multi-sample contig set. `checkm` (72 × 1800M on `work`), the
+  `download_*` scripts, `mmseqs_summarise_taxonomy` and `mmseqs_add_subsystems_taxonomy_fast`
+  use the values of the identical `pawsey_minion` scripts.
+- **`mmseqs_easy_taxonomy.slurm`:** 64 CPUs × 1800M (115 GB) on `work`, with
+  `--split-memory-limit` at 80% of that, so UniRef100 is searched in chunks. On the three
+  rock art samples (78k–2.3M reads) this took 1.0–2.5 h. MaxRSS sat at the allocation
+  (109–112 GiB) because the memory-mapped database pages count towards it; all three jobs
+  completed. The 123-core run before the conversion took 1.0–1.9 h.
+- **Memory kept, CPUs made explicit:** the single-threaded Python steps (`count_subsystems`,
+  `count_phrog_functions`, the `vamb_concat_*`/`vamb_mags*`/`vamb_split` helpers, and the
+  `vamb_hierarchical` CPU steps) still get the memory they asked for, so their CPU counts are
+  what Slurm was already allocating. Shrink them only after measuring peak RSS
+  (`sacct -j <id> --format=JobID,MaxRSS,Elapsed`) on a real dataset.
+- **`highmem`:** `megahit.slurm` (32 × 7200M, 230 GB), `megahit_allreads.slurm` (128 × 7500M,
+  960 GB, a whole node), `mmseqs_easy_taxonomy100.slurm` (64 × 7500M) and
+  `download_uniref100.slurm`. Both MEGAHIT scripts pass `-m` as 90% of the allocation: MEGAHIT's
+  default `-m 0.9` is a fraction of the whole node's memory, so on a 1 TB `highmem` node it could
+  outgrow a 230 GB allocation and be OOM-killed.
 
 Derive tool thread counts from the allocation, never hardcode them:
 
@@ -162,9 +173,9 @@ allocation — pass the thread count explicitly.
 `vamb.slurm`, `vamb_crass.slurm` and `vamb_group.slurm` run on the `gpu` partition and need
 the `${PAWSEY_PROJECT}-gpu` account, passed with `sbatch --account=${PAWSEY_PROJECT}-gpu`.
 Setonix's submission filter rejects `--cpus-per-task` on GPU jobs: each GPU comes with its 8-core
-chiplet, and `--ntasks` should equal the number of GPUs requested. `vamb.slurm` asks for
-`--gres=gpu:4` with `--ntasks=1`, which reserves four GPUs but only one chiplet; VAMB trains
-on a single GPU, so `--gres=gpu:1` is the efficient request.
+chiplet, and `--ntasks` should equal the number of GPUs requested. `vamb.slurm` requests one GPU
+(`--gres=gpu:1 --ntasks=1`), as do `vamb_crass.slurm` and `vamb_group.slurm`; VAMB trains on
+a single GPU, and `-p` follows the CPUs that come with it.
 
 ### Array throttling
 
@@ -276,7 +287,7 @@ map missing samples itself: it only warns ("Bam file … not found") and bins wi
 
 `mmseqs_easy_taxonomy.slurm` defaults to **UniRef100**; set `MMSEQS_DB` to override, and pass the
 same value to `mmseqs_summarise_taxonomy.slurm`. It caps `--split-memory-limit` at 80% of the
-allocation (MaxRSS was 172 GB of the 220 GB request against UniRef100 in testing).
+allocation (64 CPUs × 1800M on `work`, so a 92 GB cap).
 
 | | size | when |
 |---|---|---|
@@ -294,7 +305,7 @@ Use it only to keep a UniRef50 and a UniRef100 run side by side.
   (`megahit/*/final.contigs.fa`, contigs ≥ 2000 bp), and what lets VAMB split bins by sample.
 - **Co-assembly** (`megahit_allreads.slurm`): one MEGAHIT run over every sample's R1 and R2
   (plus any unpaired files in `$HOSTREMOVED`, passed with `-r`). It takes a whole `highmem`
-  node and up to 4 days, and resumes with `--continue`. It writes to `megahit_all_reads/`, which
+  node (128 CPUs, 960 GB) and up to 4 days, and resumes with `--continue`. It writes to `megahit_all_reads/`, which
   `vamb_concat.slurm` does not look at; for binning, use the cross-assembly scripts
   (`vamb_concat_all.slurm`, `vamb_minimap_crass.slurm`, `vamb_crass.slurm`), described in the
   README.
@@ -322,8 +333,6 @@ Chain deterministic stages with dependencies rather than polling. Record job IDs
   array that finished a while ago fails with `Batch job submission failed: Job dependency
   problem`. Bypass this only after explicitly verifying every task's exit code *and* the expected
   outputs, then submit a fresh chain with its own internal dependencies.
-- **`sankey_plot.slurm` and `sample_read_summary.slurm` hardcode `--account=pawsey1018`.**
-  Override it with `sbatch --account=$PAWSEY_PROJECT` if you are on another project.
 - **`16S_detection.slurm` reads the raw `fastq/` directory,** not the QC'd or host-removed
   reads, because it is screening for amplicon libraries (common in SRA downloads) rather than
   measuring the community. Array task 1 copies the PARTIE database from Acacia and the other

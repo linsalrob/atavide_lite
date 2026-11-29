@@ -2,8 +2,8 @@
 #SBATCH --job-name=human_download
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=32G
+#SBATCH --cpus-per-task=8
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o %x-%j.out
 #SBATCH -e %x-%j.err
 

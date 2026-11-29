@@ -2,8 +2,8 @@
 #SBATCH --job-name=VAMB
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=64G
+#SBATCH --cpus-per-task=36
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/vamb_slurm/map_reads-%A_%a.out
 #SBATCH -e slurm_output/vamb_slurm/map_reads-%A_%a.err
 
@@ -15,6 +15,9 @@
 
 
 set -euo pipefail
+
+# derive thread counts from the allocation, never hardcode them
+THREADS=${SLURM_CPUS_PER_TASK:-36}
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
 
 
@@ -106,11 +109,11 @@ if [[ ! -e $OUTDIR/mapped_reads/$BAM ]]; then
 	mkdir --parents $OUTDIR/mapped_reads
 
 	echo "Running:
-	minimap2 -t 32 -N 5 -ax sr $VAMBDIR/contigs.mmi --split-prefix mmsplit$$ $HOSTREMOVED/$R1 $HOSTREMOVED/$R2 | \
+	minimap2 -t "$THREADS" -N 5 -ax sr $VAMBDIR/contigs.mmi --split-prefix mmsplit$$ $HOSTREMOVED/$R1 $HOSTREMOVED/$R2 | \
 		samtools view -b -F 3584 --threads 16  | samtools sort -@ 16 -o $OUTDIR/mapped_reads/$BAM -
 	samtools index $OUTDIR/mapped_reads/$BAM"
 
-	minimap2 -t 32 -N 5 -ax sr $VAMBDIR/contigs.mmi --split-prefix mmsplit$$ $HOSTREMOVED/$R1 $HOSTREMOVED/$R2 | \
+	minimap2 -t "$THREADS" -N 5 -ax sr $VAMBDIR/contigs.mmi --split-prefix mmsplit$$ $HOSTREMOVED/$R1 $HOSTREMOVED/$R2 | \
 		samtools view -b -F 3584 --threads 16  | samtools sort -@ 16 -o $OUTDIR/mapped_reads/$BAM -
 	samtools index $OUTDIR/mapped_reads/$BAM
 else

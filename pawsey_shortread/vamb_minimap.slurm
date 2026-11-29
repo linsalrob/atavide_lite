@@ -2,8 +2,8 @@
 #SBATCH --job-name=V_minimap
 #SBATCH --time=0-8
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=128G
+#SBATCH --cpus-per-task=32
+#SBATCH --mem-per-cpu=1800M
 
 
 # Just the minimap section of VAMB which does not require GPUs and we can do in parallel

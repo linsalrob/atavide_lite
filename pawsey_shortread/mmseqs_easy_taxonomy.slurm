@@ -15,13 +15,16 @@
 #SBATCH --job-name=mmseqsLT
 #SBATCH --time=1-0
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=1
-#SBATCH --mem=220G
+#SBATCH --cpus-per-task=64
+#SBATCH --mem-per-cpu=1800M
 #SBATCH -o slurm_output/mmseqs_slurm/mmseqsET-%A_%a.out
 #SBATCH -e slurm_output/mmseqs_slurm/mmseqsET-%A_%a.err
 
 
 set -euo pipefail
+
+# derive thread counts from the allocation, never hardcode them
+THREADS=${SLURM_CPUS_PER_TASK:-64}
 trap 's=$?; echo "$0: Error on line "$LINENO": $BASH_COMMAND"; exit $s' ERR
 
 # test we have atavide_lite conda installed, and then activate it
@@ -102,11 +105,11 @@ fi
 
 # create the temporary directory once, so the path we log is the one mmseqs uses
 TPD=$(mktemp -d -p $TMPDIR)
-echo "Running  mmseqs easy-taxonomy fasta/$R1 fasta/$R2 $DBSOURCE/$DB $OUTPUT $TPD --threads 64 ${SPLIT_MEM_ARG[*]}" >&2;
-mmseqs easy-taxonomy fasta/$R1 fasta/$R2 $DBSOURCE/$DB $OUTPUT $TPD --threads 64 "${SPLIT_MEM_ARG[@]}"
+echo "Running  mmseqs easy-taxonomy fasta/$R1 fasta/$R2 $DBSOURCE/$DB $OUTPUT $TPD --threads $THREADS ${SPLIT_MEM_ARG[*]}" >&2;
+mmseqs easy-taxonomy fasta/$R1 fasta/$R2 $DBSOURCE/$DB $OUTPUT $TPD --threads $THREADS "${SPLIT_MEM_ARG[@]}"
 
 # leave the database label readable, and overwrite stale .gz files left by a cancelled attempt
-find $OUTDIR -type f ! -name '*.gz' ! -name .mmseqs_db | parallel -j 32 gzip -f
+find $OUTDIR -type f ! -name '*.gz' ! -name .mmseqs_db | parallel -j "$THREADS" gzip -f
 
 echo "Fin " `date` >&2;
 
